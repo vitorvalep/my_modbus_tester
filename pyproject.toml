@@ -14,3 +14,4 @@ dependencies = [
 
 [project.scripts]
 modbus-tester = "modbus_tester:main"
+modbus-tester-gui = "modbus_tester:launch_gui"

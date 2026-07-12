@@ -1,13 +1,36 @@
 # Modbus Tester
 
-Ferramenta Python para testes Modbus em modo mestre, escravo, sniffing RTU e envio raw.
+Ferramenta para testes Modbus em Windows e Linux, com interface grafica e linha de comando. Suporta modo mestre, servidor escravo, sniffing RTU e envio raw RTU.
 
-## Instalacao
+## Executaveis
+
+O repositorio possui um GitHub Actions que, a cada novo commit enviado ao GitHub, gera executaveis com PyInstaller para:
+
+- Windows x64: `ModbusTester-windows-x64.zip`
+- Linux x64: `ModbusTester-linux-x64.tar.gz`
+
+Os arquivos ficam anexados a uma release automatica fixa com tag `latest-build`. A cada novo commit, os executaveis dessa mesma release sao substituidos pelos builds mais recentes.
+
+Depois de baixar:
+
+- Windows: extraia o `.zip` e execute `ModbusTester.exe`.
+- Linux: extraia o `.tar.gz`, marque permissao de execucao se necessario e execute `./ModbusTester`.
+
+No Linux, talvez seja necessario liberar acesso a serial:
+
+```bash
+sudo usermod -aG dialout "$USER"
+```
+
+Depois faca logout/login para o grupo novo ser aplicado.
+
+## Execucao com Python
 
 Windows:
 
 ```powershell
 py -m pip install -r requirements.txt
+py .\modbus_tester.py
 ```
 
 Linux:
@@ -17,6 +40,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 chmod +x ./modbus_tester.py
+./modbus_tester.py
 ```
 
 Opcionalmente, instale como comando `modbus-tester`:
@@ -26,13 +50,57 @@ python -m pip install -e .
 modbus-tester --help
 ```
 
-No Linux, talvez seja necessario liberar acesso a serial:
+## Interface grafica
+
+Abra a interface grafica com o executavel ou, usando Python:
 
 ```bash
-sudo usermod -aG dialout "$USER"
+modbus-tester
+modbus-tester gui
+modbus-tester-gui
 ```
 
-Depois faca logout/login para o grupo novo ser aplicado.
+A interface possui abas para:
+
+- Mestre: leitura/escrita Modbus RTU ou TCP e envio raw RTU.
+- Escravo: servidor Modbus RTU ou TCP com mapa de dados configuravel.
+- Sniffer RTU: captura continua de quadros RTU com validacao de CRC.
+
+### Aba Mestre
+
+Em `Transporte`, selecione:
+
+- `RTU`: mostra apenas configuracoes seriais.
+- `TCP`: mostra apenas `Host` e `Porta`.
+
+Dentro de `Serial RTU`, o botao `Conectar` valida a porta serial com os parametros selecionados. Enquanto a serial estiver desconectada em modo RTU, o botao `Enviar requisicao` fica desabilitado. Ao alterar porta, baudrate, bits, paridade ou stop bits, o estado volta para `Desconectado`.
+
+Em `Tipo de envio`, selecione:
+
+- `Normal`: mostra o formulario Modbus com unidade, funcao, endereco, quantidade, timeout e, quando aplicavel, valores.
+- `Raw RTU`: mostra o campo hexadecimal para envio de um frame RTU bruto.
+
+O campo `Valores` aparece apenas para funcoes de escrita:
+
+- `5 - Write Single Coil`: use `0` ou `1`.
+- `6 - Write Single Register`: use um valor, por exemplo `123`.
+- `15 - Write Multiple Coils`: use valores separados por virgula, por exemplo `1,0,1,1`.
+- `16 - Write Multiple Registers`: use registradores separados por virgula, por exemplo `10,20,30`.
+
+Valores em hexadecimal tambem sao aceitos, por exemplo `0x1234,0xABCD`.
+
+Os botoes disponiveis na aba Mestre sao:
+
+- `Enviar requisicao`: envia conforme o tipo selecionado, normal ou raw.
+- `Limpar respostas`: limpa o log da aba.
+
+### Aba Escravo
+
+Inicia um servidor Modbus TCP ou RTU. Configure transporte, unidade e tamanho do mapa de dados, depois use `Iniciar escravo`. O botao `Parar` encerra o servidor iniciado pela interface.
+
+### Aba Sniffer RTU
+
+Captura bytes da porta serial, separa quadros por tempo ocioso, valida CRC Modbus RTU e tenta decodificar funcoes comuns.
 
 ## Modo mestre
 

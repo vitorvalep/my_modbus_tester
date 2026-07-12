@@ -1,0 +1,109 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - "**"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: windows-x64
+            runner: windows-latest
+            artifact: ModbusTester-windows-x64
+            package: ModbusTester-windows-x64.zip
+          - name: linux-x64
+            runner: ubuntu-latest
+            artifact: ModbusTester-linux-x64
+            package: ModbusTester-linux-x64.tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build executable
+        run: |
+          pyinstaller --clean --noconfirm ModbusTester.spec
+
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\ModbusTester.exe -DestinationPath ${{ matrix.platform.package }} -Force
+
+      - name: Package Linux executable
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x dist/ModbusTester
+          tar -C dist -czf ${{ matrix.platform.package }} ModbusTester
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform.artifact }}
+          path: ${{ matrix.platform.package }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: latest-build
+          RELEASE_TITLE: Latest build
+        run: |
+          git tag -f "$TAG_NAME" "${{ github.sha }}"
+          git push origin "$TAG_NAME" --force
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" \
+              --target "${{ github.sha }}" \
+              --title "$RELEASE_TITLE" \
+              --notes "Build automatico mais recente. Commit: ${{ github.sha }}." \
+              --latest
+            gh release view "$TAG_NAME" --json assets --jq '.assets[].name' |
+              while read -r asset; do
+                gh release delete-asset "$TAG_NAME" "$asset" --yes
+              done
+          else
+            gh release create "$TAG_NAME" \
+              --target "${{ github.sha }}" \
+              --title "$RELEASE_TITLE" \
+              --notes "Build automatico mais recente. Commit: ${{ github.sha }}." \
+              --latest
+          fi
+          gh release upload "$TAG_NAME" release-assets/* --clobber
